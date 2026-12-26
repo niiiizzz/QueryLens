@@ -1,7 +1,41 @@
 import { checkBody, publicMessage } from "../server/guards";
-import { createEngine } from "../server/engine";
+import { createEngine, seed } from "../server/engine";
+import { PGlite } from "@electric-sql/pglite";
+import wasmUrl from "@electric-sql/pglite/pglite.wasm?url";
+import assets from "virtual:querylens-assets";
 import { analyze } from "../server/analyze";
-const { run, schema } = createEngine();
+
+async function download(url, compressed = false) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error("Demo asset unavailable");
+  if (compressed) {
+    // PGlite can unpack a compressed data directory directly.
+    const blob = await response.blob();
+    return blob.slice(0, blob.size, "application/gzip");
+  }
+  const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).blob();
+}
+
+async function openDemo() {
+  if (!assets || typeof DecompressionStream === "undefined") return seed();
+  try {
+    const [loadDataDir, fsBundle, pgliteWasmModule] = await Promise.all([
+      download(assets.data, true),
+      download(assets.files),
+      WebAssembly.compileStreaming(fetch(wasmUrl)),
+    ]);
+    return await PGlite.create({ loadDataDir, fsBundle, pgliteWasmModule });
+  } catch {
+    // Keep the original startup path for older browsers and interrupted downloads.
+    console.warn("Restoring the demo failed. Building it locally.");
+    return seed();
+  }
+}
+const { run, schema } = createEngine(undefined, {
+  openDemo,
+  demoTables: assets?.tables,
+});
 const entry = (source, sql, data) => ({
   id: crypto.randomUUID(),
   source,

@@ -17,6 +17,33 @@ test("sample renders on first visit and reload without the database worker", asy
   }
 });
 
+for (const fallback of [false, true]) {
+  test(`full demo data with ${fallback ? "missing archive" : "fast restore"}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "static");
+    let requested = false;
+    let rebuilt = false;
+    page.on("console", (m) => {
+      if (m.text().includes("Restoring the demo failed")) rebuilt = true;
+    });
+    await page.route("**/demo-seed-*.bin", (route) => {
+      requested = true;
+      return fallback ? route.abort() : route.continue();
+    });
+    await page.goto("/");
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(
+      "SELECT id FROM orders UNION ALL SELECT id FROM customers",
+    );
+    await page.getByRole("button", { name: "Analyze query" }).click();
+    await expect(page.locator(".metrics")).toContainText("64,000");
+    expect(requested).toBe(true);
+    expect(rebuilt).toBe(fallback);
+  });
+}
+
 test("analyze, simulate, share, and edit SQL", async ({ page }, info) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -76,6 +103,8 @@ test("analyze, simulate, share, and edit SQL", async ({ page }, info) => {
   );
   await button(/Recommendations/).click();
   await button("Simulate index").first().click();
+  await page.getByRole("checkbox").nth(1).check();
+  await expect(button(/Run simulation/)).toContainText("(2)");
   await button(/Run simulation/).click();
   await expect(page.getByText("Inspect new plan")).toBeVisible();
   await button("Close").click();

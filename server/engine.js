@@ -50,17 +50,20 @@ export async function validate(sql, demo) {
   check(stmts);
   return stmts[0];
 }
-let demo;
-async function seed() {
-  const db = new PGlite();
-  await db.exec(`CREATE TABLE customers(id int PRIMARY KEY,name text,region text);
- CREATE TABLE orders(id int PRIMARY KEY,customer_id int REFERENCES customers,status text,total_amount numeric(10,2),created_at timestamp);
+export async function seed(options = {}) {
+  const db = new PGlite(options);
+  await db.exec(`CREATE TABLE customers(id int,name text,region text);
+ CREATE TABLE orders(id int,customer_id int,status text,total_amount numeric(10,2),created_at timestamp);
  INSERT INTO customers SELECT i,'Customer '||i,(ARRAY['West','North','East','South'])[1+i%4] FROM generate_series(1,4000) i;
  INSERT INTO orders SELECT i,1+(i*73)%4000,CASE WHEN i%13=0 THEN 'completed' WHEN i%3=0 THEN 'pending' ELSE 'shipped' END,(i*47)%20000/10.0,timestamp '2026-01-01'-i*interval '7 minutes' FROM generate_series(1,60000) i;
+ ALTER TABLE customers ADD PRIMARY KEY (id);
+ ALTER TABLE orders ADD PRIMARY KEY (id);
+ ALTER TABLE orders ADD FOREIGN KEY (customer_id) REFERENCES customers;
  ANALYZE orders; ANALYZE customers;`);
   return db;
 }
-export function createEngine(connect) {
+export function createEngine(connect, { openDemo = seed, demoTables } = {}) {
+  let demo;
   async function transaction(source, work, writableDemo = false) {
     const local = source === "local";
     if (!local && source !== "demo")
@@ -73,7 +76,7 @@ export function createEngine(connect) {
       return work(db, local);
     };
     if (!local) {
-      const db = await (demo ??= seed());
+      const db = await (demo ??= openDemo());
       return db.transaction(async (tx) => {
         if (!writableDemo) await tx.query("SET TRANSACTION READ ONLY");
         const result = await execute(tx);
@@ -124,7 +127,14 @@ export function createEngine(connect) {
       tables.get(JSON.stringify([schema, relation]))?.indexes.push(idx);
     return [...tables.values()];
   }
-  const schema = (source) => transaction(source, (db) => catalog(db));
+  // The packaged demo schema is fixed. Local connections always read live metadata.
+  async function schema(source) {
+    if (source === "demo" && demoTables) {
+      await (demo ??= openDemo());
+      return demoTables;
+    }
+    return transaction(source, (db) => catalog(db));
+  }
 
   async function run(sql, source, candidate) {
     const parsed = await validate(sql, source === "demo");
@@ -173,7 +183,12 @@ export function createEngine(connect) {
           ];
         }
         const names = [...new Set(relations(before.Plan).filter(Boolean))];
-        const tables = names.length ? await catalog(db, names) : [];
+        const tables =
+          !local && demoTables
+            ? demoTables.filter((table) => names.includes(table.name))
+            : names.length
+              ? await catalog(db, names)
+              : [];
         const data = analyze(before, { stmt, tables });
         if (!candidate) return { plan: before, ...data, quality: lint(stmt) };
         const allowed = new Set(
