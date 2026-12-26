@@ -1,4 +1,34 @@
 import { restore, serialize } from "../server/guards";
+import wasmUrl from "@electric-sql/pglite/pglite.wasm?url";
+import assets from "virtual:querylens-assets";
+
+async function download(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error("Demo asset unavailable");
+  // Decode as bytes. Reading a preloaded response as a Blob can fail in Chromium.
+  const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).arrayBuffer();
+}
+
+// Start transfers in parallel with the React bundle and worker module graph.
+// Native decompression overlaps WASM compilation. Move the buffers to the worker.
+async function prepare(target) {
+  if (!assets || typeof DecompressionStream === "undefined")
+    return target.postMessage({ init: true });
+  try {
+    const [data, files, wasm] = await Promise.all([
+      download(assets.data),
+      download(assets.files),
+      WebAssembly.compileStreaming(fetch(wasmUrl)),
+    ]);
+    target.postMessage(
+      { init: true, data, files, wasm, tables: assets.tables },
+      [data, files],
+    );
+  } catch {
+    target.postMessage({ init: true });
+  }
+}
 let worker;
 const pending = new Map();
 function reset() {
@@ -24,6 +54,7 @@ function start() {
   };
   worker.onerror = reset;
   worker.onmessageerror = reset;
+  prepare(worker);
 }
 function send(url, body) {
   if (
@@ -38,6 +69,7 @@ function send(url, body) {
     worker.postMessage({ id, url, body });
   });
 }
+if (assets) start();
 const key = "querylens.demo.v1";
 let state = restore(null),
   temporary = false;

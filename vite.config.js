@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 import { defineConfig } from "vite";
 import { examples } from "./examples.js";
+import { packArchive } from "./server/demo-archive.js";
 
 // Only the fixed example and the in-memory demo engine participate in the build.
 async function prepareDemo() {
@@ -19,9 +20,12 @@ async function prepareDemo() {
   });
   try {
     const dump = await db.dumpDataDir("none");
-    const archive = gzipSync(new Uint8Array(await dump.arrayBuffer()), {
-      level: 9,
-    });
+    const archive = gzipSync(
+      packArchive(Buffer.from(await dump.arrayBuffer())),
+      {
+        level: 9,
+      },
+    );
     const engine = createEngine(undefined, { openDemo: () => db });
     const tables = await engine.schema("demo");
     const sql = examples[0].sql;
@@ -83,7 +87,7 @@ function demoAssets(prepare) {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const demo = mode === "demo" || process.env.VITE_STATIC_DEMO === "true";
   let prepared;
   const prepare = () => (prepared ??= prepareDemo());
@@ -91,7 +95,54 @@ export default defineConfig(({ mode }) => {
     // libpg-query starts loading a literal relative URL when its worker module is imported.
     plugins: [
       demoSample(demo, prepare),
-      demoAssets(null),
+      demoAssets(demo && command === "build" ? prepare : null),
+      demo && {
+        name: "querylens-early-start",
+        apply: "build",
+        transformIndexHtml: {
+          // Inject after bundling so Vite keeps the worker bootstrap independent
+          // of React and CodeMirror. The dynamic import reuses the same module.
+          order: "post",
+          handler(_, { bundle }) {
+            const outputs = Object.values(bundle);
+            const bootstrap = outputs.find(
+              (file) =>
+                file.type === "chunk" &&
+                file.facadeModuleId?.endsWith("/src/demo.js"),
+            );
+            if (!bootstrap) throw Error("Missing demo bootstrap chunk");
+            const preload = outputs
+              .filter((file) =>
+                /^assets\/(demo-seed-|postgres-files-|pglite-).+\.(bin|wasm)$/.test(
+                  file.fileName,
+                ),
+              )
+              .map((file) => ({
+                tag: "link",
+                attrs: {
+                  rel: "preload",
+                  as: "fetch",
+                  crossorigin: "anonymous",
+                  href: "./" + file.fileName,
+                },
+                injectTo: "head",
+              }));
+            return [
+              ...preload,
+              {
+                tag: "script",
+                attrs: {
+                  type: "module",
+                  async: true,
+                  crossorigin: "anonymous",
+                  src: "./" + bootstrap.fileName,
+                },
+                injectTo: "head",
+              },
+            ];
+          },
+        },
+      },
       demo && {
         name: "querylens-parser-wasm",
         generateBundle() {
@@ -110,7 +161,6 @@ export default defineConfig(({ mode }) => {
     base: demo ? "./" : "/",
     define: { __STATIC_DEMO__: JSON.stringify(demo) },
     worker: {
-      plugins: () => [demoAssets(demo ? prepare : null)],
       format: "es",
       rollupOptions: {
         output: {

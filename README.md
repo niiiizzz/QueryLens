@@ -75,9 +75,9 @@ Upload **only** the contents of `dist-demo/` to a static host. For Vercel use th
 
 The static build runs the default query against the seeded demo database at build time. Its **Sample plan** renders immediately while a worker downloads and initializes PostgreSQL in the background. Click **Analyze query** to measure a fresh run on your device. Only user-initiated runs and imports enter history.
 
-The demo build also packages a compressed database containing only the generated customers and orders, plus their schema metadata. The worker downloads these assets and compiles PostgreSQL in parallel. Each page gets a fresh in-memory database. Every **Analyze query** executes the editor SQL against that database. Simulations still build real indexes and roll back. If the archive cannot be restored, the worker recreates the same dataset locally.
+The demo build packages a database containing only the generated customers and orders, plus their schema metadata. It stores repeated archive blocks once before compression. The page starts fetching the database assets and compiling PostgreSQL alongside the UI. The worker restores a fresh in-memory database. Every **Analyze query** executes the editor SQL against that database. Simulations still build real indexes and roll back. If the archive cannot be restored, the worker recreates the same dataset locally.
 
-The first visit downloads several megabytes of WebAssembly and database files. Keep the hashed `.bin` assets alongside the worker when publishing. Vercel caches these files and the hashed PostgreSQL WebAssembly module across visits. History and saved SQL live in browser local storage for that origin. Avoid sensitive SQL on shared browsers. Local PostgreSQL is unavailable in this build. No server credentials are needed.
+The first visit downloads several megabytes of WebAssembly and database files. An immediate first query may wait for these downloads. The execution time shown in the plan measures PostgreSQL execution only. Keep the hashed `.bin` assets alongside the worker when publishing. Vercel caches these files and the hashed PostgreSQL WebAssembly module across visits. History and saved SQL live in browser local storage for that origin. Avoid sensitive SQL on shared browsers. Local PostgreSQL is unavailable in this build. No server credentials are needed.
 
 ## Local PostgreSQL
 
