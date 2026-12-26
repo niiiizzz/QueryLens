@@ -1,0 +1,13 @@
+.env*
+.data/
+.git/
+node_modules/
+dist/
+dist-demo/
+test-results/
+playwright-report/
+*.log
+*.pem
+*.key
+*.sql
+*.dump
