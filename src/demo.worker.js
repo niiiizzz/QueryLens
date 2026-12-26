@@ -1,7 +1,6 @@
 import { checkBody, publicMessage } from "../server/guards";
 import { createEngine } from "../server/engine";
 import { analyze } from "../server/analyze";
-import { examples } from "../examples";
 const { run, schema } = createEngine();
 const entry = (source, sql, data) => ({
   id: crypto.randomUUID(),
@@ -15,8 +14,6 @@ async function handle(url, body) {
   if (["analyze", "simulate", "saved"].includes(url))
     checkBody(url, body, true);
   switch (url) {
-    case "workspace":
-      return entry("demo", examples[0].sql, await run(examples[0].sql, "demo"));
     case "schema?source=demo":
       return { tables: await schema("demo") };
     case "analyze":

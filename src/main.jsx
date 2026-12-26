@@ -31,6 +31,7 @@ import {
 import { SchemaExplorer } from "./Explorer";
 import Results, { fmt } from "./Results";
 import { examples } from "../examples";
+import initialSample from "virtual:querylens-sample";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/400.css";
 import "./style.css";
@@ -83,6 +84,7 @@ function label(q) {
   return q.name || q.sql?.replace(/\s+/g, " ").slice(0, 75) || "Imported plan";
 }
 function stamp(q) {
+  if (q.snapshot) return "Sample plan";
   return new Date(q.date).toLocaleString();
 }
 function Change({ data }) {
@@ -104,10 +106,14 @@ function App() {
   const [page, go] = useState(0),
     [sql, edit] = useState(examples[0].sql),
     [source, setSource] = useState("demo"),
-    [result, show] = useState(null),
-    [workspace, set] = useState({ history: [], saved: [] }),
+    [result, show] = useState(initialSample),
+    [workspace, set] = useState({
+      history: [],
+      saved: [],
+      sample: initialSample,
+    }),
     [modal, open] = useState(""),
-    [busy, wait] = useState("Loading demo"),
+    [busy, wait] = useState(initialSample ? "" : "Loading demo"),
     [error, fail] = useState(""),
     [full, expand] = useState(false),
     [collapsed, toggle] = useState(false),
@@ -204,15 +210,18 @@ function App() {
     }
   }
   useEffect(() => {
-    task("Loading demo", async () => {
+    async function restoreWorkspace() {
       const w = await api("workspace");
-      set(w);
+      set(initialSample ? { ...w, sample: initialSample } : w);
       if (w.temporary)
         fail(
           "Session-only storage. Existing workspace data will stay untouched.",
         );
-      show(w.sample);
-    });
+      if (!initialSample) show(w.sample);
+    }
+    if (initialSample)
+      restoreWorkspace().catch(() => fail("Workspace unavailable."));
+    else task("Loading demo", restoreWorkspace);
   }, []);
   useEffect(() => {
     const timeout = setTimeout(() => note(""), 2300);
@@ -429,7 +438,7 @@ function App() {
                       <span>{position}</span>
                       <span>{sources[source]}</span>
                       <span>
-                        Last run{" "}
+                        {result?.snapshot ? "Sample plan" : "Last run"}{" "}
                         {result?.source === source &&
                         result.plan["Execution Time"] != null
                           ? fmt(result.plan["Execution Time"]) + " ms"

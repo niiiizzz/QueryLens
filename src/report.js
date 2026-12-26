@@ -15,7 +15,9 @@ export function summary(result, simulation) {
     hits = root["Shared Hit Blocks"],
     reads = root["Shared Read Blocks"];
   const lines = [
-    "## QueryLens · PostgreSQL plan",
+    result.snapshot
+      ? "## QueryLens · Demo sample plan"
+      : "## QueryLens · PostgreSQL plan",
     "",
     sql ? block(sql) : "Imported plan · SQL unavailable",
     "",

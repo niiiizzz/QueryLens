@@ -73,7 +73,9 @@ For Vercel, import the GitHub repository with the repository root as the project
 
 Upload **only** the contents of `dist-demo/` to a static host. For Vercel use the build command above and output directory `dist-demo`. For GitHub Pages use that directory as the Pages artifact. Relative asset paths support project subdirectories. Serve over HTTPS or localhost with WebAssembly MIME support. Opening the HTML directly from disk will not load the worker.
 
-The static build runs the parser, PostgreSQL engine, lint rules and benchmark in a worker. It downloads several megabytes of WebAssembly and database assets on first use. History and saved SQL live in browser local storage for that origin. Avoid sensitive SQL on shared browsers. Local PostgreSQL is unavailable in this build. No server credentials are needed.
+The static build runs the default query against the seeded demo database at build time. Its **Sample plan** renders immediately while a worker downloads and initializes PostgreSQL in the background. Click **Analyze query** to measure a fresh run on your device. Only user-initiated runs and imports enter history.
+
+The worker runs the parser, PostgreSQL engine, lint rules and benchmark. It downloads several megabytes of WebAssembly and database assets on first use. History and saved SQL live in browser local storage for that origin. Avoid sensitive SQL on shared browsers. Local PostgreSQL is unavailable in this build. No server credentials are needed.
 
 ## Local PostgreSQL
 

@@ -1,4 +1,22 @@
 import { test, expect } from "@playwright/test";
+
+test("sample renders on first visit and reload without the database worker", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "static");
+  await page.route("**/demo.worker-*.js", (route) => route.abort());
+  await page.goto("/");
+  for (let visit = 0; visit < 2; visit++) {
+    if (visit) await page.reload();
+    await expect(page.locator(".hotspot")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/Sample plan/).first()).toBeVisible();
+    await expect(page.getByText("Loading demo")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Analyze query" }),
+    ).toBeEnabled();
+  }
+});
+
 test("analyze, simulate, share, and edit SQL", async ({ page }, info) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -23,6 +41,7 @@ test("analyze, simulate, share, and edit SQL", async ({ page }, info) => {
   await expect(button("Analyze query")).toBeEnabled();
   await button("Analyze query").click();
   await expect(button("Analyze query")).toBeEnabled();
+  await expect(page.getByText(/Last run/)).toBeVisible();
   await button("Query history").click();
   await expect(
     page.getByRole("button", { name: /SELECT o.id/ }).first(),

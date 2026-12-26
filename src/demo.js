@@ -60,6 +60,7 @@ function store(type, items) {
   return items;
 }
 export async function demoApi(url, body, method) {
+  if (url === "workspace") return { ...state, temporary, local: false };
   if (method === "DELETE") {
     const [type, id] = url.split("/");
     if (type === "history" && id === "all") return store(type, []);
@@ -69,8 +70,6 @@ export async function demoApi(url, body, method) {
     );
   }
   const result = await send(url, body);
-  if (url === "workspace")
-    return { ...state, temporary, sample: result, local: false };
   if (url === "saved") return store("saved", [result, ...state.saved]);
   if (url === "analyze")
     store("history", [result, ...state.history].slice(0, 40));

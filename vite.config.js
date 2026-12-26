@@ -3,27 +3,53 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 import { defineConfig } from "vite";
+import { examples } from "./examples.js";
+
+// Only the fixed example and the in-memory demo engine participate in the build.
+function demoSample(enabled) {
+  const id = "virtual:querylens-sample";
+  return {
+    name: "querylens-sample",
+    resolveId(source) {
+      if (source === id) return "\0" + id;
+    },
+    async load(source) {
+      if (source !== "\0" + id) return;
+      if (!enabled) return "export default null";
+      const { createEngine } = await import("./server/engine.js");
+      const sql = examples[0].sql;
+      const sample = {
+        id: "demo-sample",
+        snapshot: true,
+        source: "demo",
+        sql,
+        date: Date.now(),
+        ...(await createEngine().run(sql, "demo")),
+      };
+      return "export default " + JSON.stringify(sample);
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const demo = mode === "demo" || process.env.VITE_STATIC_DEMO === "true";
   return {
     // libpg-query starts loading a literal relative URL when its worker module is imported.
-    plugins: demo
-      ? [
-          {
-            name: "querylens-parser-wasm",
-            generateBundle() {
-              this.emitFile({
-                type: "asset",
-                fileName: "assets/libpg-query.wasm",
-                source: readFileSync(
-                  require.resolve("libpg-query/wasm/libpg-query.wasm"),
-                ),
-              });
-            },
-          },
-        ]
-      : [],
+    plugins: [
+      demoSample(demo),
+      demo && {
+        name: "querylens-parser-wasm",
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "assets/libpg-query.wasm",
+            source: readFileSync(
+              require.resolve("libpg-query/wasm/libpg-query.wasm"),
+            ),
+          });
+        },
+      },
+    ],
     preview: { headers },
     envPrefix: "QUERYLENS_PUBLIC_",
     base: demo ? "./" : "/",
