@@ -1,5 +1,7 @@
 # QueryLens
 
+[Try the browser demo](https://querylens-hq.vercel.app/) · [Run locally](#run-locally) · [Performance measurements](#production-performance) · [Check plans in CI](#check-plans-in-ci)
+
 Explore a PostgreSQL execution plan, find expensive operations and test up to three candidate indexes together. Run the included store dataset in a browser, connect a local development database or inspect an exported JSON plan offline.
 
 ![QueryLens showing the customer orders query and its execution plan](docs/analyzer.png)
@@ -33,6 +35,25 @@ flowchart TD
 The engine runs inside Express or the worker. Only Express supplies the PostgreSQL connection. Imported plans and the CLI go straight to the analyzer without running SQL.
 
 **Reading a result.** Analyze shows the database's reported execution time in milliseconds. A demo simulation compares the median of three measured runs on each side. A local HypoPG simulation compares estimated planner costs. A 70% drop in cost does not establish a 70% drop in runtime.
+
+## Production performance
+
+The original demo initialized PostgreSQL, generated 64,000 rows and ran the default query before showing results. The current version separates the sample from live execution.
+
+1. **Render a sample.** Vite runs the customer orders query during the build. The UI labels the resulting plan **Sample plan**. Selecting **Analyze query** runs the editor SQL and replaces the sample with **Last run**.
+2. **Prepare the database once per build.** PGlite exports a seeded database and schema metadata. The build stores each unique 512-byte archive block once, records their original order and compresses the result. The local build's seed file shrank from 5.74 MB to 3.93 MB.
+3. **Start work early.** The HTML preloads the database assets and starts the demo module alongside the UI. The browser decompresses data while compiling PostgreSQL WebAssembly. A worker reconstructs the database and executes queries. If restoration fails, the worker recreates the dataset from SQL.
+
+Five fresh Chromium profiles each visited the public Vercel site, ran **Customer orders**, repeated it and then repeated the sequence after a reload. The first click was scheduled two animation frames after the sample appeared. The timer stopped when **Last run** appeared and the button was enabled. Measurements below are medians in milliseconds across separate deployment checks.
+
+| Click to live result | Previous build (`be81087`) | Optimized build (`ac65ff6`) | Change |
+| --- | ---: | ---: | ---: |
+| Fresh profile | 2,531 | 1,849 | 27% lower |
+| Reload in same profile | 1,114 | 780 | 30% lower |
+
+Fresh-profile results ranged from 1,541 to 2,313 ms. Reloads ranged from 710 to 856 ms. All five reloads met the one-second target. All five fresh profiles exceeded it. Repeat queries across the ten page visits had a median of 62.5 ms. These are observations from one test environment. Network, browser cache, device speed and time spent reading the sample affect the experience.
+
+**Which time does the UI show?** In one fresh session the first click took 1,974 ms while PostgreSQL reported 87.7 ms of execution. The click timer includes any remaining startup work, SQL validation, planning, execution, analysis and UI updates. The PostgreSQL timer covers execution inside the database. Optimizing startup changes what the user waits for even when the SQL is identical.
 
 ## Run locally
 
